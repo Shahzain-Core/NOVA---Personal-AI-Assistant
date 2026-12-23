@@ -1,6 +1,7 @@
 import sounddevice as sd
 import speech_recognition as sr
 from speech_output import speak
+import numpy as np
 
 
 recognizer = sr.Recognizer()
@@ -32,4 +33,24 @@ def listen():
     except sr.UnknownValueError:
         speak("I didn't understand that sir!")
 
+
+def monitor_microphone():
+    threshold = 0.015
+    print("NOVA: Monitoring microphone...")
+    with sd.InputStream(
+        samplerate=16000,
+        channels=1,
+        dtype="float32"
+    )as stream:
+
+        while True:
+            audio_chunk,over_flowed = stream.read(1024)
+            volume = np.sqrt(np.mean(audio_chunk**2))
+
+            if volume > threshold:
+                print("Voice Detected!", volume)
+
+
+if __name__ == "__main__":
+    monitor_microphone()
 
