@@ -11,12 +11,12 @@ threading.Thread(
 ).start()
 
 
+
 # speak()
-
-
-
 while True:
 
     user_text = listen()
     if user_text:
         execute_command(user_text)
+
+

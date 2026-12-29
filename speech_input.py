@@ -1,56 +1,118 @@
 import sounddevice as sd
 import speech_recognition as sr
-from speech_output import speak
+from speech_output import speak, stop_speaking
 import numpy as np
 
 
-recognizer = sr.Recognizer()
+def recognize_speech(audio_data):
+    try:
+       audio = sr.AudioData(audio_data,SAMPLE_RATE,2)
+
+       text = recognizer.recognize_google(audio,language="en-US").lower()
+       print("You:",text)
+       return text.lower()
+       
+    except sr.UnknownValueError:
+        speak("I didn't understand that sir!")
+        return None
+    except sr.RequestError as e:
+        speak(f"Speech Recognition error {e}")
+        return None
+
+
 
 
 def listen():
     print("Nova: listening...")
 
-    try:
-        audio_data = sd.rec(
-                int(5 * 16000),
-                samplerate=16000,
-                channels=1,
-                dtype="int16"
-        )
+    audio_buffer = []
+    silence_count = 0
 
-        sd.wait()
+    voice_detected = False
 
-        audio_bytes = audio_data.tobytes()
-
-        audio = sr.AudioData(audio_bytes,16000,2)
-
-        print("NOVA: Processing...")
-
-        text = recognizer.recognize_google(audio,language="en-US").lower()
-        print("You:",text)
-        return text.lower()
-
-    except sr.UnknownValueError:
-        speak("I didn't understand that sir!")
-
-
-def monitor_microphone():
-    threshold = 0.015
-    print("NOVA: Monitoring microphone...")
     with sd.InputStream(
-        samplerate=16000,
+        samplerate=SAMPLE_RATE,
         channels=1,
-        dtype="float32"
+        dtype="int16",
+        blocksize=CHUNK_SIZE
     )as stream:
-
         while True:
-            audio_chunk,over_flowed = stream.read(1024)
-            volume = np.sqrt(np.mean(audio_chunk**2))
+            audio_chunk, overflowed = stream.read(CHUNK_SIZE)
 
-            if volume > threshold:
-                print("Voice Detected!", volume)
+            volume= np.sqrt(
+                np.mean(audio_chunk.astype(np.float32) ** 2)
+
+            ) /32768
+
+            if volume > THRESHOLD:
+
+                if not voice_detected:
+                    print("NOVA: Voice Detected!")
+                    stop_speaking()
+                    voice_detected = True
+
+                silence_count = 0
+
+            elif voice_detected:
+                silence_count += 1
+
+            if voice_detected:
+                audio_buffer.append(audio_chunk.copy())
+
+            if silence_count >= int(
+                SILENCE_LIMIT * SAMPLE_RATE / CHUNK_SIZE):
+                break
+
+        audio_data = np.concatenate(audio_buffer).tobytes()
+
+        return recognize_speech(audio_data)
+
+    
+recognizer = sr.Recognizer()
+
+SAMPLE_RATE = 16000
+CHUNK_SIZE = 1024
+THRESHOLD = 0.015
+SILENCE_LIMIT = 0.8
 
 
-if __name__ == "__main__":
-    monitor_microphone()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# def monitor_microphone():
+#     threshold = 0.015
+#     print("NOVA: Monitoring microphone...")
+#     with sd.InputStream(
+#         samplerate=16000,
+#         channels=1,
+#         dtype="float32"
+#     )as stream:
+
+#         voice_count = 0
+
+#         while True:
+#             audio_chunk, overflowed = stream.read(1024)
+
+#             volume = np.sqrt(np.mean(audio_chunk ** 2))
+
+#             if volume > threshold:
+#                 voice_count += 1
+#             else:
+#                 voice_count = 0
+
+#             if voice_count >= 3:
+#                 print("Human Voice Detected!")
+#                 stop_speaking()
+#                 voice_count = 0
 
